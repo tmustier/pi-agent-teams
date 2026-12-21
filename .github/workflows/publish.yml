@@ -1,0 +1,69 @@
+name: Publish
+
+# Publishes to npm through trusted publishing (OIDC): no npm token is stored anywhere.
+# npm accepts this workflow file, from this repository, in the `npm` environment, only.
+# Release: merge the version bump to main, then push the tag `v<version>` from that commit.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false # no shared cache in a release workflow
+      - name: Tag matches package.json and is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$TAG is not on main"; exit 1
+          fi
+          if npm view "$(node -p 'require("./package.json").name')@$version" version >/dev/null 2>&1; then
+            echo "::error::$version is already published"; exit 1
+          fi
+      # No lockfile in this repository; the publish job below installs nothing.
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check # typecheck and lint
+      - run: npm run smoke-test
+      - run: npm run leader-lifecycle-test
+      - run: npm run worker-delivery-test
+      - run: npm run atomic-write-test
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC for npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false # no shared cache in a release workflow
+      # No dependency install: the package ships its source files as they are.
+      - run: npm publish --access public --ignore-scripts
