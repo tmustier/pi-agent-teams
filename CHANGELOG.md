@@ -1,9 +1,14 @@
 # Changelog
 
-## [0.5.6] - 2026-06-13
+## [0.5.6] - 2026-12-21
 
 ### Fixes
+- **Leader lifecycle failures contained** — leader polling stops before shutdown cleanup, refresh results from replaced sessions are ignored, interval failures are observed, and detached hook notifications are best-effort. Normal worker turn messages queue as follow-ups while urgent steering still interrupts.
+- **Windows atomic renames retried** — team state writes retry transient rename failures on Windows instead of failing.
 - **Lock contention recovery** — stale team locks now use PID-aware, atomic rename cleanup for crashed holders while refusing to steal locks from live holders whose critical sections legitimately exceed the stale threshold. Timeout diagnostics include holder PID details and manual cleanup guidance. Thanks **@awkay** — #43.
+
+### Changed
+- Releases publish from GitHub Actions through npm trusted publishing, with provenance.
 
 ## [0.5.5] - 2026-05-07
 
